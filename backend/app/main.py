@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config, state
-from .api import chat, documents
+from .api import chat, documents, jobs
 from .rag.chunker import chunk_text
 from .rag.loader import extract_text
 
@@ -27,6 +27,7 @@ app.add_middleware(
 
 app.include_router(documents.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
+app.include_router(jobs.router, prefix="/api")
 
 
 @app.on_event("startup")

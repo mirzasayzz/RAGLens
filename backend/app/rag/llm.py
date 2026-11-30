@@ -24,6 +24,16 @@ SYSTEM_PROMPT = (
 
 
 async def ask_llm(prompt: str) -> str:
+    try:
+        answer = ""
+        async for token in ask_llm_stream(prompt):
+            answer += token
+        if answer:
+            return answer
+    except Exception:
+        pass
+    # Fallback for a server that does not support streaming: one
+    # normal call. The job runner reports this so the UI stays honest.
     url = f"{config.AGENTROUTER_BASE_URL}/chat/completions"
     headers = {
         "Content-Type": "application/json",
@@ -36,22 +46,63 @@ async def ask_llm(prompt: str) -> str:
             {"role": "user", "content": prompt},
         ],
     }
-    # Use the proxy from the environment when one is set, but do not let
-    # httpx parse the full env (some no_proxy entries break its parser).
-    # On Render there is normally no proxy, so this is None and the call
-    # goes direct.
     proxy = (
         os.getenv("HTTPS_PROXY")
         or os.getenv("HTTP_PROXY")
         or os.getenv("https_proxy")
         or os.getenv("http_proxy")
     )
-    # Use the system CA bundle (not certifi) so egress proxies with a
-    # local CA are trusted. create_default_context reads SSL_CERT_FILE
-    # and the OS store, which is also right on Render.
     ctx = ssl.create_default_context()
     async with httpx.AsyncClient(timeout=60.0, trust_env=False, proxy=proxy, verify=ctx) as client:
         resp = await client.post(url, headers=headers, json=payload)
         resp.raise_for_status()
         data = resp.json()
     return data["choices"][0]["message"]["content"]
+
+
+async def ask_llm_stream(prompt: str):
+    """Stream answer tokens as they arrive from AgentRouter, one
+    token at a time. Yields plain text pieces. The caller appends
+    them to the job so the UI can show the answer typing live.
+    AgentRouter is OpenAI compatible, so stream=true returns
+    server-sent events with delta content."""
+    import json
+
+    url = f"{config.AGENTROUTER_BASE_URL}/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {config.AGENTROUTER_API_KEY}",
+    }
+    payload = {
+        "model": config.MODEL,
+        "stream": True,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+    }
+    proxy = (
+        os.getenv("HTTPS_PROXY")
+        or os.getenv("HTTP_PROXY")
+        or os.getenv("https_proxy")
+        or os.getenv("http_proxy")
+    )
+    ctx = ssl.create_default_context()
+    async with httpx.AsyncClient(timeout=120.0, trust_env=False, proxy=proxy, verify=ctx) as client:
+        async with client.stream("POST", url, headers=headers, json=payload) as resp:
+            resp.raise_for_status()
+            async for line in resp.aiter_lines():
+                line = line.strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    piece = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                delta = piece.get("choices", [{}])[0].get("delta", {})
+                text = delta.get("content")
+                if text:
+                    yield text

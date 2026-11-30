@@ -1,5 +1,10 @@
 """Document endpoints: upload, list, delete, view chunks.
 
+Uploads run as jobs so the UI can watch each real stage happen.
+POST /api/documents/upload returns {job_id} at once; poll
+GET /api/jobs/{job_id} for live events. With ?sync=true the upload
+runs inline and returns the document directly, as before.
+
 After every upload or delete the TF-IDF index is re-fit on all
 remaining chunks, so search always matches the current documents.
 """
@@ -7,43 +12,122 @@ remaining chunks, so search always matches the current documents.
 import os
 import uuid
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 
-from .. import config, state
+from .. import config, jobs, state
 from ..rag.chunker import chunk_text
-from ..rag.loader import extract_text
+from ..rag.loader import extract_text, extract_text_with_progress
 
 router = APIRouter()
 
 ALLOWED = {".pdf", ".txt", ".md", ".docx"}
 
 
-def _chunk_settings():
-    # Chunk settings live on the doc so the UI can show what was used.
-    return {"chunk_size": 1000, "overlap": 200}
+def _chunk_preview(chunk: dict) -> dict:
+    words = chunk["text"].split()
+    return {
+        "chunk_index": chunk["chunk_index"],
+        "chunk_id": chunk["id"],
+        "start_char": chunk["start_char"],
+        "end_char": chunk["end_char"],
+        "preview": " ".join(words[:12]),
+    }
 
 
-@router.post("/documents/upload")
-async def upload(file: UploadFile = File(...), chunk_size: int = 1000, overlap: int = 200):
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in ALLOWED:
-        raise HTTPException(400, f"Only PDF, TXT, MD and DOCX files are allowed, got {ext}")
-    content = await file.read()
+async def _run_upload_job(job: dict, content: bytes, filename: str, chunk_size: int, overlap: int):
     try:
-        extracted = extract_text(file.filename, content)
-    except Exception as e:
-        raise HTTPException(400, f"Could not read this file: {e}")
+        jobs.add_event(job, "upload", "Upload", "start", f"Receiving {filename} ({len(content)} bytes)")
+        doc_id = uuid.uuid4().hex[:12]
+        os.makedirs(config.UPLOAD_DIR, exist_ok=True)
+        safe_name = f"{doc_id}_{filename}"
+        with open(os.path.join(config.UPLOAD_DIR, safe_name), "wb") as f:
+            f.write(content)
+        jobs.add_event(job, "upload", "Upload", "done", f"File received, {len(content)} bytes saved")
 
+        jobs.add_event(job, "extract", "Extract Text", "start", f"Reading text from {filename}")
+
+        def on_page(page: int, total: int, chars: int):
+            jobs.add_event(
+                job, "extract", "Extract Text", "progress",
+                f"Extracted page {page} of {total}, {chars} characters so far",
+            )
+
+        try:
+            extracted = extract_text_with_progress(filename, content, on_page=on_page)
+        except Exception as e:
+            raise HTTPException(400, f"Could not read this file: {e}")
+        jobs.add_event(
+            job, "extract", "Extract Text", "done",
+            f"Extracted {extracted['pages']} pages, {len(extracted['text'])} characters",
+        )
+
+        jobs.add_event(job, "chunk", "Chunk", "start", f"Cutting text into chunks of {chunk_size} characters, overlap {overlap}")
+        made = [0]
+
+        def on_chunk(chunk: dict):
+            made[0] += 1
+            jobs.add_event(
+                job, "chunk", "Chunk", "progress",
+                f"Chunk {made[0]} cut, chars {chunk['start_char']} to {chunk['end_char']}",
+                data={"chunk": _chunk_preview(chunk)},
+            )
+
+        chunks = chunk_text(extracted["text"], filename, chunk_size, overlap, on_chunk=on_chunk)
+        jobs.add_event(
+            job, "chunk", "Chunk", "done",
+            f"Cut into {len(chunks)} chunks, {chunk_size} characters each, overlap {overlap}",
+        )
+
+        jobs.add_event(job, "embed", "Embed", "start", f"Turning {len(chunks)} chunks into vectors")
+        doc = {
+            "id": doc_id,
+            "name": filename,
+            "pages": extracted["pages"],
+            "chars": len(extracted["text"]),
+            "chunk_count": len(chunks),
+            "chunk_size": chunk_size,
+            "overlap": overlap,
+            "file": safe_name,
+        }
+        state.documents[doc_id] = doc
+        state.doc_chunks[doc_id] = chunks
+        state.rebuild_store()
+        jobs.add_event(
+            job, "embed", "Embed", "done",
+            f"Embedded {len(chunks)} chunks, {state.store.vocab_size} unique words in the index",
+        )
+
+        jobs.add_event(job, "store", "Store", "start", f"Storing {len(chunks)} chunks and their vectors")
+        for chunk in chunks:
+            numbers = state.store.vector_first_numbers(chunk["id"])
+            jobs.add_event(
+                job, "store", "Store", "progress",
+                f"Stored {chunk['id']}",
+                data={"vector": {"chunk_id": chunk["id"], "numbers": numbers}},
+            )
+        state.save_meta()
+        jobs.add_event(
+            job, "store", "Store", "done",
+            f"Indexed {state.store.count} chunks in total, ready to search",
+        )
+        jobs.finish_job(job, doc)
+    except HTTPException as e:
+        jobs.fail_job(job, e.detail)
+    except Exception as e:
+        jobs.fail_job(job, str(e))
+
+
+def _do_upload_sync(content: bytes, filename: str, chunk_size: int, overlap: int) -> dict:
+    extracted = extract_text(filename, content)
     doc_id = uuid.uuid4().hex[:12]
     os.makedirs(config.UPLOAD_DIR, exist_ok=True)
-    safe_name = f"{doc_id}_{file.filename}"
+    safe_name = f"{doc_id}_{filename}"
     with open(os.path.join(config.UPLOAD_DIR, safe_name), "wb") as f:
         f.write(content)
-
-    chunks = chunk_text(extracted["text"], file.filename, chunk_size, overlap)
+    chunks = chunk_text(extracted["text"], filename, chunk_size, overlap)
     doc = {
         "id": doc_id,
-        "name": file.filename,
+        "name": filename,
         "pages": extracted["pages"],
         "chars": len(extracted["text"]),
         "chunk_count": len(chunks),
@@ -56,6 +140,28 @@ async def upload(file: UploadFile = File(...), chunk_size: int = 1000, overlap: 
     state.rebuild_store()
     state.save_meta()
     return doc
+
+
+@router.post("/documents/upload")
+async def upload(
+    background: BackgroundTasks,
+    file: UploadFile = File(...),
+    chunk_size: int = 1000,
+    overlap: int = 200,
+    sync: bool = False,
+):
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in ALLOWED:
+        raise HTTPException(400, f"Only PDF, TXT, MD and DOCX files are allowed, got {ext}")
+    content = await file.read()
+    if sync:
+        try:
+            return _do_upload_sync(content, file.filename, chunk_size, overlap)
+        except Exception as e:
+            raise HTTPException(400, f"Could not read this file: {e}")
+    job = jobs.create_job("upload")
+    background.add_task(_run_upload_job, job, content, file.filename, chunk_size, overlap)
+    return {"job_id": job["id"]}
 
 
 @router.get("/documents")

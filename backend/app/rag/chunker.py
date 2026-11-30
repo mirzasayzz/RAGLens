@@ -63,7 +63,9 @@ def _units_with_pos(text: str, chunk_size: int) -> list[tuple[str, int]]:
     return units
 
 
-def chunk_text(text: str, doc_name: str, chunk_size: int = 1000, overlap: int = 200) -> list[dict]:
+def chunk_text(text: str, doc_name: str, chunk_size: int = 1000, overlap: int = 200, on_chunk=None) -> list[dict]:
+    """on_chunk, when given, is called with each real chunk dict as
+    soon as it is cut, so the caller can report live progress."""
     if chunk_size <= 0:
         raise ValueError("chunk_size must be above 0")
     if overlap < 0 or overlap >= chunk_size:
@@ -90,14 +92,15 @@ def chunk_text(text: str, doc_name: str, chunk_size: int = 1000, overlap: int = 
             end_char = unit_start + len(unit)
             added_any = True
             i += 1
-        chunks.append(
-            {
-                "id": f"{doc_name}#{len(chunks)}",
-                "doc_name": doc_name,
-                "chunk_index": len(chunks),
-                "text": current,
-                "start_char": start_char,
-                "end_char": end_char,
-            }
-        )
+        chunk = {
+            "id": f"{doc_name}#{len(chunks)}",
+            "doc_name": doc_name,
+            "chunk_index": len(chunks),
+            "text": current,
+            "start_char": start_char,
+            "end_char": end_char,
+        }
+        chunks.append(chunk)
+        if on_chunk:
+            on_chunk(chunk)
     return chunks
