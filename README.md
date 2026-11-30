@@ -59,6 +59,22 @@ python test_rag.py
 
 This tests the chunker (no text lost, overlap correct) and the store (retrieval finds the right chunk).
 
+## Live feed and jobs
+
+Uploads and questions run as background jobs, so the UI can show each real stage as it happens. The frontend polls the job every 400 ms.
+
+- `POST /api/documents/upload` returns `{"job_id": "..."}` at once. With `?sync=true` it runs inline and returns the document directly.
+- `POST /api/chat` returns `{"job_id": "..."}` at once. With `?sync=true` it answers inline and returns the result directly.
+- `GET /api/jobs/{job_id}` returns the job: status, current stage, timestamped events with real numbers, the streaming partial answer, the ranked chunks with real scores, and the final answer with sources when done.
+
+```bash
+curl -F "file=@sample-docs/rag-intro.txt" "http://localhost:8000/api/documents/upload?chunk_size=1000&overlap=200"
+curl -X POST http://localhost:8000/api/chat -H "Content-Type: application/json" -d '{"question":"Why do we split text into chunks?","top_k":3}'
+curl "http://localhost:8000/api/jobs/<job_id>"
+```
+
+The pipeline diagram, the flow lane, and the live feed all read from these job events. No stage shows running or done unless the backend reported it, and every number on screen comes from the job.
+
 ## Try it
 
-Upload `sample-docs/rag-intro.txt`, then ask: "Why do we split text into chunks?" Then upload `sample-docs/tech-mahindra-interview-notes.txt` and ask: "What is the joining date?" Watch the pipeline diagram light up and click each stage to read what it does.
+Upload `sample-docs/rag-intro.txt`, then ask: "Why do we split text into chunks?" Then upload `sample-docs/tech-mahindra-interview-notes.txt` and ask: "What is the joining date?" Watch the pipeline light up stage by stage, the chunks and vectors appear in the flow view, and the answer type in live.
