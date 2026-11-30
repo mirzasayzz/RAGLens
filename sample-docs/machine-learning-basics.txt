@@ -1,0 +1,13 @@
+Machine Learning Basics - Sample Document
+
+Machine learning is a way to make computers learn patterns from data instead of following fixed rules written by a programmer.
+
+There are three main types of machine learning. Supervised learning uses labelled data, where each example already has the right answer. For example, a model learns to spot spam emails from thousands of emails already marked as spam or not spam. Unsupervised learning uses data with no labels. The model finds groups or patterns on its own, for example grouping customers by buying habits. Reinforcement learning learns by trial and error, getting a reward for good actions and a penalty for bad ones, like learning to play a game.
+
+Training data is the data used to teach the model. Test data is separate data used to check how well the model works on examples it has never seen. If a model does very well on training data but badly on test data, it has overfit. That means it memorised the training examples instead of learning the general pattern.
+
+Two common mistakes in machine learning are overfitting and underfitting. Overfitting means the model is too complex and fits noise in the training data. Underfitting means the model is too simple and misses the real pattern. The fix for overfitting is usually more data or a simpler model. The fix for underfitting is a more powerful model or better features.
+
+A confusion matrix is a table that shows how often a classifier is right and wrong for each class. Accuracy is the share of all predictions that are correct. Precision is the share of positive predictions that were actually correct. Recall is the share of real positive cases that the model found.
+
+Gradient descent is the algorithm used to train most models. It slowly changes the model parameters in the direction that reduces the error, step by step, until the error stops going down.

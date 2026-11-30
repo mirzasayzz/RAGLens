@@ -1,0 +1,17 @@
+Tech Mahindra Interview Notes - Sample Document
+
+This is a made-up sample document for testing the RAG app. The facts here are invented for practice, not real company information.
+
+The Tech Mahindra interview process for the Associate Software Engineer role has three rounds.
+
+Round 1 is an online aptitude test. It has 75 questions and a time limit of 60 minutes. The topics are quantitative aptitude, logical reasoning, and English. You need at least 60 percent to pass this round.
+
+Round 2 is a technical interview. It lasts about 45 minutes. The interviewer asks questions on data structures, basic SQL queries, and one coding problem in the language of your choice. For this role, the coding problem is usually about arrays or strings. The interviewer also asks about your final year project, so prepare a two minute explanation of what you built and what you learned.
+
+Round 3 is the HR interview. It lasts about 20 minutes. The HR asks about your willingness to relocate to Hyderabad or Pune, your salary expectations, and whether you have any active backlogs. Candidates with an active backlog are not eligible for this role.
+
+The joining date for selected candidates is 12 December 2026. The reporting location is Hyderabad. The training period is 3 months, and the starting salary during training is 25000 rupees per month.
+
+Documents to carry on the joining day: your Aadhar card, PAN card, 10th and 12th mark sheets, and 6 passport size photos.
+
+The dress code for the interview is formal. Reach the venue 30 minutes early and carry a printed copy of your resume.
