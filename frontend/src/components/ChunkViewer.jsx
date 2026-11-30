@@ -17,7 +17,7 @@ export default function ChunkViewer({ chunks, docName }) {
       <h2 className="text-lg font-semibold">
         Chunks of {docName} ({chunks.length})
       </h2>
-      <p className="text-sm text-gray-500 mb-3">Click a chunk to read its full text. This is what search looks at.</p>
+      <p className="text-sm text-gray-500 mb-3">Click a chunk to read its full text.</p>
       <ul className="space-y-2">
         {chunks.map((chunk) => {
           const open = openId === chunk.id

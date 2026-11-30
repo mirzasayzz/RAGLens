@@ -12,10 +12,33 @@ export async function uploadDocument(file, chunkSize, overlap) {
   const form = new FormData()
   form.append('file', file)
   const res = await fetch(
+    `${BASE}/api/documents/upload?chunk_size=${chunkSize}&overlap=${overlap}&sync=true`,
+    { method: 'POST', body: form },
+  )
+  return handle(res)
+}
+
+export async function uploadDocumentJob(file, chunkSize, overlap) {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch(
     `${BASE}/api/documents/upload?chunk_size=${chunkSize}&overlap=${overlap}`,
     { method: 'POST', body: form },
   )
   return handle(res)
+}
+
+export async function chatJob(question, topK) {
+  const res = await fetch(`${BASE}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, top_k: topK }),
+  })
+  return handle(res)
+}
+
+export async function getJob(jobId) {
+  return handle(await fetch(`${BASE}/api/jobs/${jobId}`))
 }
 
 export async function listDocuments() {

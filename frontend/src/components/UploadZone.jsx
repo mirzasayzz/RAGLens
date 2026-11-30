@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-export default function UploadZone({ onUpload, uploading, lastUpload }) {
+export default function UploadZone({ onUpload, uploading, lastUpload, statusText }) {
   const [dragOver, setDragOver] = useState(false)
   const inputRef = useRef(null)
 
@@ -40,7 +40,7 @@ export default function UploadZone({ onUpload, uploading, lastUpload }) {
           onChange={(e) => handleFiles(e.target.files)}
         />
       </div>
-      {uploading && <p className="text-sm text-primary mt-3">Uploading and processing...</p>}
+      {uploading && <p className="text-sm text-accent font-medium mt-3">{statusText || 'Uploading and processing...'}</p>}
       {lastUpload && !uploading && (
         <div className="mt-3 bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm">
           <div className="font-semibold">{lastUpload.name}</div>

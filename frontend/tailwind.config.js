@@ -5,6 +5,19 @@ export default {
     extend: {
       colors: {
         primary: '#2563eb',
+        accent: '#d97706',
+      },
+      fontFamily: {
+        sans: [
+          'Inter',
+          'system-ui',
+          '-apple-system',
+          'Segoe UI',
+          'Roboto',
+          'Helvetica Neue',
+          'Arial',
+          'sans-serif',
+        ],
       },
     },
   },
