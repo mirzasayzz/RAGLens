@@ -36,8 +36,12 @@ export default function UploadZone({ onUpload, uploading, lastUpload, statusText
           ref={inputRef}
           type="file"
           accept=".pdf,.txt,.md,.docx"
-          className="hidden"
-          onChange={(e) => handleFiles(e.target.files)}
+          aria-label="Choose a document file"
+          className="sr-only"
+          onChange={(e) => {
+            handleFiles(e.target.files)
+            e.target.value = ''
+          }}
         />
       </div>
       {uploading && <p className="text-sm text-accent font-medium mt-3">{statusText || 'Uploading and processing...'}</p>}

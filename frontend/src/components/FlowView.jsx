@@ -45,7 +45,7 @@ function RankedRow({ row, picked, jobId }) {
   )
 }
 
-export default function FlowView({ job, topK }) {
+export default function FlowView({ job, topK, savedChunks = [], savedVectors = [] }) {
   const events = job ? job.events : []
   const seenChunks = new Map()
   const seenVectors = new Map()
@@ -57,8 +57,16 @@ export default function FlowView({ job, topK }) {
       seenVectors.set(e.data.vector.chunk_id, e.data.vector)
     }
   }
-  const chunks = [...seenChunks.values()]
-  const vectors = [...seenVectors.values()]
+  // Chunks and vectors from documents already on the server (loaded
+  // on page reload) plus the ones from the live job, by chunk id.
+  const chunkMap = new Map()
+  for (const c of savedChunks) chunkMap.set(c.chunk_id, c)
+  for (const c of seenChunks.values()) chunkMap.set(c.chunk_id, c)
+  const vectorMap = new Map()
+  for (const v of savedVectors) vectorMap.set(v.chunk_id, v)
+  for (const v of seenVectors.values()) vectorMap.set(v.chunk_id, v)
+  const chunks = [...chunkMap.values()]
+  const vectors = [...vectorMap.values()]
   const ranked = job && job.ranked ? job.ranked : []
   const pickedIds = new Set(ranked.slice(0, topK).map((r) => r.chunk_id))
 
@@ -92,7 +100,7 @@ export default function FlowView({ job, topK }) {
             const isActive = stage.key === activeKey && running
             return (
               <div key={stage.key} className="flex items-center flex-1 last:flex-none">
-                <div className="flex flex-col items-center shrink-0 w-10">
+                <div className="flex flex-col items-center shrink-0 w-14">
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 ${
                       isDone

@@ -35,7 +35,7 @@ function stageStatusFromEvents(events) {
   for (const e of events) {
     if (e.kind === 'start') starts[e.stage] = e.ms
     if (e.kind === 'done') {
-      const ms = starts[e.stage] != null ? Math.max(0, Math.round(e.ms - starts[e.stage])) : null
+      const ms = starts[e.stage] != null ? Math.round((e.ms - starts[e.stage]) * 10) / 10 : null
       map[e.stage] = { status: 'done', detail: e.detail, ms }
     } else if (!map[e.stage] || map[e.stage].status !== 'done') {
       map[e.stage] = { status: 'running', detail: e.detail }
@@ -57,6 +57,10 @@ export default function App() {
   const [job, setJob] = useState(null)
   const [backendOk, setBackendOk] = useState(null)
   const [error, setError] = useState('')
+  const [savedChunks, setSavedChunks] = useState([])
+  const [savedVectors, setSavedVectors] = useState([])
+  const [seedEvents, setSeedEvents] = useState([])
+  const announcedRef = useRef(false)
   const pollRef = useRef(null)
 
   function stopPolling() {
@@ -92,16 +96,85 @@ export default function App() {
     try {
       const list = await listDocuments()
       setDocs(list)
+      return list
     } catch (e) {
       setError(`Could not reach the backend: ${e.message}. Is it running on port 8000?`)
+      return []
+    }
+  }
+
+  // Load the chunks and vectors of documents already on the server,
+  // so the flow panels show real data after a reload too.
+  async function loadSavedFlow(list) {
+    const allChunks = []
+    const allVectors = []
+    let firstChunks = []
+    for (const doc of list) {
+      try {
+        const cs = await getChunks(doc.id)
+        if (firstChunks.length === 0) firstChunks = cs
+        for (const c of cs) {
+          allChunks.push({
+            chunk_index: c.chunk_index,
+            chunk_id: c.id,
+            start_char: c.start_char,
+            end_char: c.end_char,
+            preview: c.text.split(' ').slice(0, 12).join(' '),
+          })
+          if (c.numbers && c.numbers.length > 0) {
+            allVectors.push({ chunk_id: c.id, numbers: c.numbers })
+          }
+        }
+      } catch (e) {
+        // One unreadable document must not block the rest.
+      }
+    }
+    setSavedChunks(allChunks)
+    setSavedVectors(allVectors)
+    if (list.length > 0) {
+      if (!announcedRef.current) {
+        announcedRef.current = true
+        const total = list.reduce((n, d) => n + (d.chunk_count || 0), 0)
+        setSeedEvents([
+          {
+            ms: 0,
+            stage: 'store',
+            stage_name: 'Store',
+            kind: 'done',
+            detail: `Loaded ${list.length} document${list.length === 1 ? '' : 's'}, ${total} chunks from the server`,
+          },
+        ])
+      }
+      setSelectedId(list[0].id)
+      setChunks(firstChunks)
+    } else {
+      setSelectedId(null)
+      setChunks([])
     }
   }
 
   useEffect(() => {
-    refreshDocs()
-    getHealth()
-      .then(() => setBackendOk(true))
-      .catch(() => setBackendOk(false))
+    let stopped = false
+    let timer = null
+    // The free Render server sleeps when idle, so the first health
+    // check can take a while. Keep polling until it answers.
+    const checkHealth = () => {
+      getHealth()
+        .then(() => {
+          if (!stopped) setBackendOk(true)
+        })
+        .catch(() => {
+          if (!stopped) timer = setTimeout(checkHealth, 3000)
+        })
+    }
+    checkHealth()
+    refreshDocs().then((list) => {
+      if (!stopped) loadSavedFlow(list)
+    })
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    }
   }, [])
 
   async function loadChunks(docId) {
@@ -127,7 +200,8 @@ export default function App() {
         }
         const doc = done.result
         setLastUpload(doc)
-        await refreshDocs()
+        const list = await refreshDocs()
+        await loadSavedFlow(list)
         await loadChunks(doc.id)
       })
     } catch (e) {
@@ -143,7 +217,8 @@ export default function App() {
         setSelectedId(null)
         setChunks([])
       }
-      await refreshDocs()
+      const list = await refreshDocs()
+      await loadSavedFlow(list)
     } catch (e) {
       setError(e.message)
     }
@@ -205,7 +280,7 @@ export default function App() {
                 backendOk === true ? 'bg-green-500' : backendOk === false ? 'bg-red-500' : 'bg-gray-400'
               }`}
             />
-            {backendOk === true ? 'Backend live' : backendOk === false ? 'Backend offline' : 'Checking backend...'}
+            {backendOk === true ? 'Backend live' : backendOk === false ? 'Backend offline' : 'Waking up backend… (free server sleeps when idle)'}
           </span>
           <span className="text-xs text-gray-400 tabular-nums">
             {docs.length} documents · {totalChunks} chunks
@@ -218,10 +293,10 @@ export default function App() {
       )}
 
       <PipelineDiagram stageStatus={stageStatus} />
-      <FlowView job={job} topK={settings.topK} />
+      <FlowView job={job} topK={settings.topK} savedChunks={savedChunks} savedVectors={savedVectors} />
 
       <div className="mt-4">
-        <LiveFeed events={job ? job.events : []} />
+        <LiveFeed events={job ? job.events : []} seedEvents={seedEvents} />
       </div>
 
       <div className="grid md:grid-cols-2 gap-4 mt-4">
@@ -249,7 +324,9 @@ export default function App() {
       </div>
 
       <footer className="text-xs text-gray-400 mt-6">
-        Backend: FastAPI on port 8000. LLM: AgentRouter, deepseek-v4-flash. No document text leaves your machine except the top chunks sent to the LLM with your question.
+        Documents are sent to the Render backend. On the free plan, uploads are lost when the server restarts, so re-upload after a restart.
+        <br />
+        LLM: AgentRouter, deepseek-v4-flash. Only the top chunks are sent to the LLM with your question.
       </footer>
     </div>
   )
