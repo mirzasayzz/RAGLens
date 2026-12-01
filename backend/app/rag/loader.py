@@ -17,6 +17,7 @@ import io
 import logging
 import os
 import ssl
+import time
 
 import httpx
 from docx import Document
@@ -71,17 +72,34 @@ def _page_jpeg(page, dpi: int) -> bytes:
 
 
 def _ocr_one_page(client: httpx.Client, img: bytes) -> str:
-    resp = client.post(
-        OCR_API_URL,
-        data={
-            "apikey": os.getenv("OCR_SPACE_API_KEY", "helloworld"),
-            "OCREngine": "2",
-            "scale": "true",
-            "isOverlayRequired": "false",
-        },
-        files={"file": ("page.jpg", img, "image/jpeg")},
-    )
-    resp.raise_for_status()
+    # The public demo key is shared by everyone, so OCR.space often
+    # answers 429 Too Many Requests. Wait and try again twice before
+    # giving up on the page.
+    last_error = None
+    for wait in (0, 20, 60):
+        if wait:
+            time.sleep(wait)
+        try:
+            resp = client.post(
+                OCR_API_URL,
+                data={
+                    "apikey": os.getenv("OCR_SPACE_API_KEY", "helloworld"),
+                    "OCREngine": "2",
+                    "scale": "true",
+                    "isOverlayRequired": "false",
+                },
+                files={"file": ("page.jpg", img, "image/jpeg")},
+            )
+            resp.raise_for_status()
+            break
+        except httpx.HTTPStatusError as e:
+            last_error = e
+            if e.response.status_code != 429:
+                raise
+            logger.warning("OCR rate limited, retrying in %ss", wait if wait else 20)
+            continue
+    else:
+        raise last_error
     data = resp.json()
     if data.get("OCRExitCode") != 1:
         raise RuntimeError(
