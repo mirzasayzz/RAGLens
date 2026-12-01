@@ -63,6 +63,11 @@ async def ask_with_events(question: str, store: VectorStore, job: dict, top_k: i
         "Retrieve Top-K",
         "done",
         f"Scored {len(ranked)} chunks, picked top {len(retrieved)}{best}",
+        data={
+            "scored": len(ranked),
+            "picked": len(retrieved),
+            "best": round(retrieved[0]["score"], 3) if retrieved else 0,
+        },
     )
     _stage(trace, "retrieve", t0, f"Found {len(retrieved)} chunks for top-k={top_k}")
 
@@ -112,6 +117,7 @@ async def ask_with_events(question: str, store: VectorStore, job: dict, top_k: i
         "Generate Answer",
         "done",
         f"Answer received, {len(answer.split())} words",
+        data={"words": len(answer.split())},
     )
 
     total_ms = round((time.perf_counter() - total_start) * 1000, 1)

@@ -1,7 +1,14 @@
-"""Tests for the chunker and the store. Run with: python test_rag.py"""
+"""Tests for the chunker and the store. Run with: python test_rag.py
 
-import sys
+Retrieval tests use the real embedding model (fastembed +
+bge-small-en-v1.5) and the real FAISS index. A generic question
+like "whats in this doc" must score above zero now: with the old
+TF-IDF setup it scored exactly 0.00 on every chunk because the
+stop-words were dropped.
+"""
+
 import os
+import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -27,6 +34,12 @@ SAMPLE = (
     "Search is a cosine similarity score between the question vector and each chunk vector. "
     "The top-k chunks with the highest scores are sent to the model. "
 )
+
+DOCS = [
+    {"id": "a#0", "doc_name": "cats.txt", "chunk_index": 0, "text": "Cats sleep for most of the day and like warm sunny spots near a window.", "start_char": 0, "end_char": 70},
+    {"id": "b#0", "doc_name": "dogs.txt", "chunk_index": 0, "text": "Dogs need a daily walk and enjoy playing fetch with a ball in the park.", "start_char": 0, "end_char": 70},
+    {"id": "c#0", "doc_name": "birds.txt", "chunk_index": 0, "text": "Birds sing early in the morning and build nests from small twigs and leaves.", "start_char": 0, "end_char": 70},
+]
 
 
 def test_chunker_no_text_lost():
@@ -77,19 +90,30 @@ def test_chunker_sizes():
     print("PASS chunker: sizes and char ranges look right")
 
 
+def test_embedder_is_real():
+    store = VectorStore()
+    assert store.embedder.is_real, f"expected real embeddings, got {store.embedder.name}"
+    assert store.embedder.dim == 384, f"expected 384-dim vectors, got {store.embedder.dim}"
+    print(f"PASS embedder: real model {store.embedder.name}, {store.embedder.dim}-dim")
+
+
 def test_store_retrieval():
     store = VectorStore()
-    docs = [
-        {"id": "a#0", "doc_name": "cats.txt", "chunk_index": 0, "text": "Cats sleep for most of the day and like warm sunny spots near a window.", "start_char": 0, "end_char": 70},
-        {"id": "b#0", "doc_name": "dogs.txt", "chunk_index": 0, "text": "Dogs need a daily walk and enjoy playing fetch with a ball in the park.", "start_char": 0, "end_char": 70},
-        {"id": "c#0", "doc_name": "birds.txt", "chunk_index": 0, "text": "Birds sing early in the morning and build nests from small twigs and leaves.", "start_char": 0, "end_char": 70},
-    ]
-    store.rebuild(docs)
+    store.rebuild(DOCS)
     top = store.search("how often should I walk my dog", top_k=1)
     assert top, "search returned nothing"
     assert top[0]["doc_name"] == "dogs.txt", f"wrong chunk retrieved: {top[0]['doc_name']}"
-    assert top[0]["score"] > 0, "score should be above 0"
+    assert top[0]["score"] > 0.5, f"score should be above 0.5, got {top[0]['score']:.3f}"
     print(f"PASS store: right chunk retrieved (dogs.txt, score {top[0]['score']:.3f})")
+
+
+def test_store_generic_question():
+    store = VectorStore()
+    store.rebuild(DOCS)
+    ranked = store.search_all("whats in this doc")
+    assert ranked, "search returned nothing"
+    assert ranked[0]["score"] > 0, f"generic question scored 0, TF-IDF failure is back: {ranked[0]['score']}"
+    print(f"PASS store: generic question scores above 0 (best {ranked[0]['score']:.3f})")
 
 
 def test_store_empty():
@@ -98,11 +122,25 @@ def test_store_empty():
     print("PASS store: empty store returns no results")
 
 
+def test_store_persists_to_disk():
+    store = VectorStore()
+    store.rebuild(DOCS)
+    fresh = VectorStore()
+    assert fresh.load(), "saved FAISS index did not load from disk"
+    assert fresh.count == 3, f"expected 3 chunks after reload, got {fresh.count}"
+    top = fresh.search("how often should I walk my dog", top_k=1)
+    assert top and top[0]["doc_name"] == "dogs.txt", "reloaded index retrieved the wrong chunk"
+    print(f"PASS store: FAISS index reloads from disk (dogs.txt, score {top[0]['score']:.3f})")
+
+
 if __name__ == "__main__":
     test_chunker_no_text_lost()
     test_chunker_overlap()
     test_chunker_word_boundaries()
     test_chunker_sizes()
+    test_embedder_is_real()
     test_store_retrieval()
+    test_store_generic_question()
     test_store_empty()
+    test_store_persists_to_disk()
     print("ALL TESTS PASSED")

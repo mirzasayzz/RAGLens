@@ -45,5 +45,7 @@ def stats():
     return {
         "documents": len(state.documents),
         "chunks": state.store.count,
-        "indexed": state.store.matrix is not None,
+        "indexed": state.store.indexed,
+        "embedder": state.store.embedder.name,
+        "dim": state.store.dim,
     }

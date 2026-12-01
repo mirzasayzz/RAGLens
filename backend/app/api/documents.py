@@ -5,7 +5,7 @@ POST /api/documents/upload returns {job_id} at once; poll
 GET /api/jobs/{job_id} for live events. With ?sync=true the upload
 runs inline and returns the document directly, as before.
 
-After every upload or delete the TF-IDF index is re-fit on all
+After every upload or delete the FAISS index is rebuilt on all
 remaining chunks, so search always matches the current documents.
 """
 
@@ -42,7 +42,8 @@ async def _run_upload_job(job: dict, content: bytes, filename: str, chunk_size: 
         safe_name = f"{doc_id}_{filename}"
         with open(os.path.join(config.UPLOAD_DIR, safe_name), "wb") as f:
             f.write(content)
-        jobs.add_event(job, "upload", "Upload", "done", f"File received, {len(content)} bytes saved")
+        jobs.add_event(job, "upload", "Upload", "done", f"File received, {len(content)} bytes saved",
+                       data={"bytes": len(content)})
 
         jobs.add_event(job, "extract", "Extract Text", "start", f"Reading text from {filename}")
 
@@ -59,6 +60,7 @@ async def _run_upload_job(job: dict, content: bytes, filename: str, chunk_size: 
         jobs.add_event(
             job, "extract", "Extract Text", "done",
             f"Extracted {extracted['pages']} pages, {len(extracted['text'])} characters",
+            data={"pages": extracted["pages"], "chars": len(extracted["text"])},
         )
 
         jobs.add_event(job, "chunk", "Chunk", "start", f"Cutting text into chunks of {chunk_size} characters, overlap {overlap}")
@@ -76,6 +78,7 @@ async def _run_upload_job(job: dict, content: bytes, filename: str, chunk_size: 
         jobs.add_event(
             job, "chunk", "Chunk", "done",
             f"Cut into {len(chunks)} chunks, {chunk_size} characters each, overlap {overlap}",
+            data={"chunks": len(chunks), "chunk_size": chunk_size, "overlap": overlap},
         )
 
         jobs.add_event(job, "embed", "Embed", "start", f"Turning {len(chunks)} chunks into vectors")
@@ -94,7 +97,8 @@ async def _run_upload_job(job: dict, content: bytes, filename: str, chunk_size: 
         state.rebuild_store()
         jobs.add_event(
             job, "embed", "Embed", "done",
-            f"Embedded {len(chunks)} chunks, {state.store.vocab_size} unique words in the index",
+            f"Embedded {len(chunks)} chunks with {state.store.embedder.name}, {state.store.dim}-dim vectors",
+            data={"chunks": len(chunks), "dim": state.store.dim, "embedder": state.store.embedder.name},
         )
 
         jobs.add_event(job, "store", "Store", "start", f"Storing {len(chunks)} chunks and their vectors")
@@ -109,6 +113,7 @@ async def _run_upload_job(job: dict, content: bytes, filename: str, chunk_size: 
         jobs.add_event(
             job, "store", "Store", "done",
             f"Indexed {state.store.count} chunks in total, ready to search",
+            data={"chunks": state.store.count},
         )
         jobs.finish_job(job, doc)
     except HTTPException as e:
@@ -161,6 +166,28 @@ async def upload(
             raise HTTPException(400, f"Could not read this file: {e}")
     job = jobs.create_job("upload")
     background.add_task(_run_upload_job, job, content, file.filename, chunk_size, overlap)
+    return {"job_id": job["id"]}
+
+
+@router.post("/documents/sample")
+async def load_sample(background: BackgroundTasks):
+    """Re-index the bundled sample document, as an upload job so
+    the UI can watch the same stages. One tap, no file needed."""
+    if not os.path.exists(config.SAMPLE_DOC):
+        raise HTTPException(404, "Sample document not bundled")
+    for doc_id, doc in list(state.documents.items()):
+        if doc["name"] == config.SAMPLE_DOC_NAME:
+            state.documents.pop(doc_id, None)
+            state.doc_chunks.pop(doc_id, None)
+            path = os.path.join(config.UPLOAD_DIR, doc["file"])
+            if doc.get("file") and os.path.exists(path):
+                os.remove(path)
+    state.rebuild_store()
+    state.save_meta()
+    with open(config.SAMPLE_DOC, "rb") as f:
+        content = f.read()
+    job = jobs.create_job("upload")
+    background.add_task(_run_upload_job, job, content, config.SAMPLE_DOC_NAME, 1000, 200)
     return {"job_id": job["id"]}
 
 

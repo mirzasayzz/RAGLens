@@ -7,3 +7,5 @@ scikit-learn
 httpx
 python-dotenv
 pydantic
+fastembed
+faiss-cpu

@@ -1,0 +1,25 @@
+What is RAG? A simple explanation.
+
+RAG stands for Retrieval Augmented Generation. It is a way to make a language model answer questions using your own documents, instead of only using what it learned during training.
+
+The problem it solves is simple. A language model knows a lot about the world in general, but it knows nothing about your files. If you ask it about your college notes or your company handbook, it will guess. That guessing is called hallucination. The model gives a confident answer that sounds right but is wrong or made up.
+
+RAG fixes this by giving the model the right pages before it answers. The model reads your documents first, then answers from them.
+
+How does it work? There are two parts: prepare your documents, and answer questions.
+
+First, preparing the documents. You upload a file, for example a PDF. The text is pulled out of the file. Then the text is cut into small pieces called chunks. A chunk is usually a few paragraphs long. Each chunk is turned into a vector, which is a list of numbers. A vector captures what the chunk is about in a form a computer can compare. All chunks and their vectors are kept in a vector store, which is like a small database built for search.
+
+Second, answering a question. You type a question. The question is turned into a vector in the same way. The system compares the question vector with every chunk vector and picks the closest matches. This is called retrieval. Usually the top 3 chunks are picked. Those chunks are pasted into the prompt, along with your question. The model then writes an answer using only that text. Because the answer comes from your files, it is grounded, and you can check it by reading the chunks it used.
+
+Why do we split text into chunks? A language model has a limit on how much text it can read at once. A whole book does not fit. Small chunks also make search more precise. If the whole book were one piece, every question would match the same piece. Small pieces let the system find the exact paragraph that answers the question.
+
+Why do we use overlap between chunks? Imagine a sentence is cut in half by a chunk boundary. The first half is in one chunk and the second half is in the next. Neither chunk alone makes full sense. Overlap means the end of one chunk is repeated at the start of the next, so no sentence is lost at the edge.
+
+What is an embedding? An embedding is the vector that represents a piece of text. A good embedding model puts similar meanings close together. For example, the vectors for "car" and "automobile" would be close, even though the words are different. In this project we use TF-IDF, a simple counting method, so that you can learn the idea without paying for an embedding service. TF-IDF only matches exact words. In a real product you would swap it for a real embedding model, and nothing else in the code would need to change.
+
+What is cosine similarity? It is the score used to compare two vectors. It measures the angle between them. A score close to 1 means very similar. A score close to 0 means not similar at all. Retrieval is just sorting chunks by this score and taking the top few.
+
+Why does RAG reduce hallucination? Because the model is told to answer only from the given context. The prompt says: if the answer is not in the context, say so. The model still can make mistakes, but now you can verify the answer. Every answer in this app shows the exact chunks it came from, with a score for each one. If the chunks do not support the answer, you can see that at once.
+
+RAG is used in real products everywhere: support chatbots that answer from help pages, search over company documents, and study tools that answer from your own notes. Once you understand this flow, you understand the core of most AI apps built today.
