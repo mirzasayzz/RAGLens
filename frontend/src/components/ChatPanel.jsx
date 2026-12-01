@@ -1,113 +1,143 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-function renderAnswer(answer, sources) {
-  // Turn [1], [2] in the answer into links that scroll to the chunk.
-  const parts = answer.split(/(\[\d+\])/g)
-  return parts.map((part, i) => {
-    const match = part.match(/\[(\d+)\]/)
-    if (match) {
-      const n = parseInt(match[1], 10)
-      const src = sources[n - 1]
-      if (!src) return part
-      return (
-        <a
-          key={i}
-          href={`#chunk-${src.chunk_id}`}
-          onClick={(e) => {
-            e.preventDefault()
-            document.getElementById(`chunk-${src.chunk_id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          }}
-          className="text-primary font-semibold"
-        >
-          [{n}]
-        </a>
-      )
-    }
-    return <span key={i}>{part}</span>
-  })
-}
-
-function SourceList({ sources }) {
+function ScoreBars({ sources }) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    setShown(false)
+    const t = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
+    return () => cancelAnimationFrame(t)
+  }, [sources])
   if (!sources || sources.length === 0) return null
   return (
-    <div className="mt-4">
-      <div className="font-semibold">Chunks used for this answer</div>
-      <ul className="space-y-2 mt-2">
-        {sources.map((src) => (
-          <li key={src.chunk_id} id={`source-${src.chunk_id}`} className="anim-fly border border-gray-200 rounded-lg p-3 bg-gray-50 text-sm">
-            <div className="flex justify-between items-center">
-              <span className="font-medium">
-                [{src.number}] {src.doc_name}, chunk {src.chunk_index + 1}
-              </span>
-              <span className="text-xs text-gray-500 tabular-nums">score {src.score}</span>
-            </div>
-            <div className="h-2 bg-gray-200 rounded mt-2 overflow-hidden">
-              <div
-                className="score-bar h-2 bg-primary rounded"
-                style={{ width: `${Math.min(100, Math.max(2, src.score * 100))}%` }}
-              />
-            </div>
-            <p className="text-gray-600 mt-2">{src.text.slice(0, 300)}{src.text.length > 300 ? '...' : ''}</p>
-            <button
-              className="text-primary text-xs mt-1"
-              onClick={() =>
-                document.getElementById(`chunk-${src.chunk_id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              }
-            >
-              See full chunk
-            </button>
-          </li>
-        ))}
-      </ul>
+    <div className="mt-3 space-y-1.5">
+      {sources.map((s) => (
+        <div key={s.number} className="flex items-center gap-2">
+          <span className="text-xs text-gray-500 tabular-nums w-16 shrink-0">
+            {s.number} · {s.score.toFixed(3)}
+          </span>
+          <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+            <div
+              className="score-bar h-full bg-primary rounded-full"
+              style={{ width: shown ? `${Math.max(2, s.score * 100)}%` : '0%' }}
+            />
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
 
-export default function ChatPanel({ onAsk, asking, result, hasDocs, liveAnswer, liveSources, stageLabel }) {
-  const [question, setQuestion] = useState('')
-  const shownAnswer = asking ? liveAnswer : result ? result.answer : ''
-  const shownSources = result && result.sources.length > 0 ? result.sources : liveSources
+function AnswerText({ answer, sources, onCite }) {
+  const parts = answer.split(/(\[\d+\])/g)
+  return (
+    <p className="text-[15px] leading-relaxed text-gray-800 whitespace-pre-wrap">
+      {parts.map((part, i) => {
+        const match = part.match(/\[(\d+)\]/)
+        if (match) {
+          const n = parseInt(match[1], 10)
+          return (
+            <button
+              key={i}
+              onClick={() => onCite(n)}
+              className="inline-flex items-center justify-center min-w-5 h-5 px-1 mx-0.5 rounded-md bg-blue-100 text-primary text-xs font-semibold align-middle hover:bg-blue-200"
+            >
+              {n}
+            </button>
+          )
+        }
+        return <span key={i}>{part}</span>
+      })}
+    </p>
+  )
+}
 
-  function submit(e) {
-    e.preventDefault()
-    if (!question.trim()) return
-    onAsk(question)
+export default function ChatPanel({
+  onAsk,
+  asking,
+  result,
+  hasDocs,
+  liveAnswer,
+  liveSources,
+  settings,
+  onSettingsChange,
+}) {
+  const [question, setQuestion] = useState('')
+  const [selected, setSelected] = useState(null)
+
+  const answer = asking ? liveAnswer : result ? result.answer : ''
+  const sources = asking ? liveSources : result ? result.sources : []
+  const selectedSource = selected != null ? sources.find((s) => s.number === selected) : null
+
+  function submit() {
+    const q = question.trim()
+    if (!q || asking) return
+    setSelected(null)
+    onAsk(q)
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-      <h2 className="text-lg font-semibold">Ask a question</h2>
-      <p className="text-sm text-gray-500 mb-3">
-        The answer comes only from your uploaded documents, not from the model memory.
-      </p>
-      <form onSubmit={submit} className="flex gap-2">
+    <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-4">
+      <div className="flex gap-2">
         <input
+          type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Example: Why do we split text into chunks?"
-          className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') submit()
+          }}
+          placeholder="Ask about your documents"
+          disabled={!hasDocs}
+          className="flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:bg-gray-50"
         />
         <button
-          type="submit"
-          disabled={asking || !hasDocs}
-          className="bg-primary text-white rounded-lg px-4 py-2 text-sm disabled:opacity-50 shadow-sm"
+          onClick={submit}
+          disabled={asking || !hasDocs || !question.trim()}
+          className="bg-primary text-white text-sm font-medium rounded-lg px-4 py-2 disabled:opacity-40 shrink-0"
         >
-          {asking ? stageLabel || 'Working...' : 'Ask'}
+          Ask
         </button>
-      </form>
-      {!hasDocs && (
-        <p className="text-sm text-gray-500 mt-2">Upload a document first, then ask a question.</p>
-      )}
+      </div>
 
-      {(shownAnswer || (shownSources && shownSources.length > 0)) && (
-        <div className="mt-4">
-          <div className="font-semibold">Answer</div>
-          <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap">
-            {renderAnswer(shownAnswer, shownSources || [])}
-            {asking && <span className="caret-blink text-primary font-bold">|</span>}
-          </p>
-          <SourceList sources={shownSources} />
-          {result && <p className="text-xs text-gray-500 mt-3">Answered in {result.total_ms} ms.</p>}
+      <div className="flex gap-3 mt-2">
+        <label className="flex items-center gap-1.5 text-xs text-gray-500">
+          Chunk
+          <select
+            value={settings.chunkSize}
+            onChange={(e) => onSettingsChange({ ...settings, chunkSize: parseInt(e.target.value, 10) })}
+            className="border border-gray-300 rounded-md px-1.5 py-1 text-xs bg-white outline-none"
+          >
+            <option value={500}>500</option>
+            <option value={1000}>1000</option>
+            <option value={2000}>2000</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5 text-xs text-gray-500">
+          Top-k
+          <select
+            value={settings.topK}
+            onChange={(e) => onSettingsChange({ ...settings, topK: parseInt(e.target.value, 10) })}
+            className="border border-gray-300 rounded-md px-1.5 py-1 text-xs bg-white outline-none"
+          >
+            <option value={1}>1</option>
+            <option value={3}>3</option>
+            <option value={5}>5</option>
+          </select>
+        </label>
+      </div>
+
+      {(answer || asking) && (
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <AnswerText answer={answer} sources={sources} onCite={setSelected} />
+          {asking && <span className="caret-blink inline-block w-2 h-4 bg-primary align-middle ml-0.5" />}
+          <ScoreBars sources={sources} />
+          {selectedSource && (
+            <div className="mt-3 bg-gray-50 border border-gray-200 rounded-lg p-3 anim-fade-up">
+              <div className="text-xs text-gray-500 tabular-nums">
+                {selectedSource.doc_name} · chunk {selectedSource.chunk_index} · {selectedSource.score.toFixed(3)}
+              </div>
+              <p className="text-sm text-gray-700 mt-1 leading-relaxed">{selectedSource.text}</p>
+            </div>
+          )}
         </div>
       )}
     </div>

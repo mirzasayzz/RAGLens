@@ -9,8 +9,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Items fly in from the previous stage when a real backend event
-   mounts them. The animation runs once, on mount only. */
+/* Chunk cards slide in one by one as real backend events mount them. */
 @keyframes flyIn {
   from {
     opacity: 0;
@@ -39,29 +38,8 @@ body {
   animation: fadeUp 0.4s ease both;
 }
 
-/* A dot travelling along a connector line between two stages. */
-@keyframes dotTravel {
-  0% {
-    left: 0;
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  85% {
-    opacity: 1;
-  }
-  100% {
-    left: calc(100% - 8px);
-    opacity: 0;
-  }
-}
-.connector-dot {
-  animation: dotTravel 1.4s linear infinite;
-}
-
-/* The running stage gently glows and pulses. Amber is the second
-   accent, used only for the active running state. */
+/* The running step gently glows and pulses. Amber is used only
+   for the active running state. */
 @keyframes pulseRing {
   0% {
     box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.35);
@@ -75,19 +53,6 @@ body {
 }
 .stage-running {
   animation: pulseRing 1.6s ease-out infinite;
-}
-
-/* Subtle progress shimmer sweeping across the running stage. */
-@keyframes shimmer {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-.shimmer {
-  animation: shimmer 1.4s ease-in-out infinite;
 }
 
 /* Blinking caret at the end of the answer while it streams in. */
@@ -109,7 +74,7 @@ body {
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* The moving token on the flow lane slides between stages. */
-.flow-token {
-  transition: left 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+/* The travelling dot slides down the flow line to the running step. */
+.flow-dot {
+  transition: top 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
 }

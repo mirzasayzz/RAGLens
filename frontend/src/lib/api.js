@@ -8,16 +8,6 @@ async function handle(res) {
   return res.json()
 }
 
-export async function uploadDocument(file, chunkSize, overlap) {
-  const form = new FormData()
-  form.append('file', file)
-  const res = await fetch(
-    `${BASE}/api/documents/upload?chunk_size=${chunkSize}&overlap=${overlap}&sync=true`,
-    { method: 'POST', body: form },
-  )
-  return handle(res)
-}
-
 export async function uploadDocumentJob(file, chunkSize, overlap) {
   const form = new FormData()
   form.append('file', file)
@@ -25,6 +15,11 @@ export async function uploadDocumentJob(file, chunkSize, overlap) {
     `${BASE}/api/documents/upload?chunk_size=${chunkSize}&overlap=${overlap}`,
     { method: 'POST', body: form },
   )
+  return handle(res)
+}
+
+export async function loadSampleJob() {
+  const res = await fetch(`${BASE}/api/documents/sample`, { method: 'POST' })
   return handle(res)
 }
 
@@ -47,23 +42,6 @@ export async function listDocuments() {
 
 export async function deleteDocument(id) {
   return handle(await fetch(`${BASE}/api/documents/${id}`, { method: 'DELETE' }))
-}
-
-export async function getChunks(id) {
-  return handle(await fetch(`${BASE}/api/documents/${id}/chunks`))
-}
-
-export async function chat(question, topK) {
-  const res = await fetch(`${BASE}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, top_k: topK }),
-  })
-  return handle(res)
-}
-
-export async function getStats() {
-  return handle(await fetch(`${BASE}/api/stats`))
 }
 
 export async function getHealth() {
