@@ -43,7 +43,7 @@ export default function PipelineDiagram({ stageStatus }) {
                 {stage.short}
               </div>
               {info.detail && (
-                <div className="relative text-xs mt-2 font-medium text-gray-700 truncate" title={info.detail}>
+                <div className="relative text-xs mt-2 font-medium text-gray-700 line-clamp-2 break-words" title={info.detail}>
                   {info.detail}
                 </div>
               )}

@@ -283,7 +283,7 @@ export default function App() {
             {backendOk === true ? 'Backend live' : backendOk === false ? 'Backend offline' : 'Waking up backend… (free server sleeps when idle)'}
           </span>
           <span className="text-xs text-gray-400 tabular-nums">
-            {docs.length} documents · {totalChunks} chunks
+            {docs.length} document{docs.length === 1 ? '' : 's'} · {totalChunks} chunk{totalChunks === 1 ? '' : 's'}
           </span>
         </div>
       </header>
