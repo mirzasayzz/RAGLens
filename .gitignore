@@ -7,5 +7,6 @@ node_modules/
 dist/
 data/uploads/
 backend/data/
+backend/models/
 *.log
 .DS_Store
