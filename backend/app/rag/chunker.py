@@ -80,7 +80,17 @@ def chunk_text(text: str, doc_name: str, chunk_size: int = 1000, overlap: int = 
         added_any = False
         # Overlap: start this chunk with the tail of the previous chunk.
         if chunks and overlap > 0:
-            current = chunks[-1]["text"][-overlap:].lstrip()
+            prev = chunks[-1]["text"]
+            start = max(0, len(prev) - overlap)
+            tail = prev[start:]
+            if start > 0 and prev[start] != " " and prev[start - 1] != " ":
+                # The slice starts in the middle of a word, so drop
+                # the partial word. A chunk must start on a word
+                # boundary, never mid-word.
+                space = tail.find(" ")
+                if space != -1 and space + 1 < len(tail):
+                    tail = tail[space + 1:]
+            current = tail.lstrip()
             start_char = max(0, chunks[-1]["end_char"] - len(current))
         end_char = start_char
         while i < len(units):

@@ -173,7 +173,14 @@ def list_documents():
 def get_chunks(doc_id: str):
     if doc_id not in state.documents:
         raise HTTPException(404, "Document not found")
-    return state.doc_chunks.get(doc_id, [])
+    out = []
+    for chunk in state.doc_chunks.get(doc_id, []):
+        item = dict(chunk)
+        # Same first-6-weights strip the upload job shows, so the
+        # flow panels can show stored vectors after a reload too.
+        item["numbers"] = state.store.vector_first_numbers(chunk["id"])
+        out.append(item)
+    return out
 
 
 @router.delete("/documents/{doc_id}")

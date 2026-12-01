@@ -44,9 +44,29 @@ def test_chunker_no_text_lost():
 def test_chunker_overlap():
     chunks = chunk_text(SAMPLE, "sample.txt", chunk_size=300, overlap=50)
     for a, b in zip(chunks, chunks[1:]):
-        tail = a["text"][-50:].lstrip()
+        # The next chunk starts with the tail of the previous chunk,
+        # snapped to a word boundary, so it never starts mid-word.
+        prev = a["text"]
+        start = max(0, len(prev) - 50)
+        tail = prev[start:]
+        if start > 0 and prev[start] != " " and prev[start - 1] != " ":
+            space = tail.find(" ")
+            if space != -1 and space + 1 < len(tail):
+                tail = tail[space + 1:]
+        tail = tail.lstrip()
         assert b["text"].startswith(tail), "next chunk must start with the tail of the previous chunk"
     print("PASS chunker: overlap is correct")
+
+
+def test_chunker_word_boundaries():
+    import re
+
+    words = set(re.findall(r"[A-Za-z]+", SAMPLE))
+    chunks = chunk_text(SAMPLE, "sample.txt", chunk_size=300, overlap=50)
+    for c in chunks:
+        first = c["text"].split()[0].strip(".,!?\"'")
+        assert first in words, f"chunk starts mid-word: {first}"
+    print("PASS chunker: chunks start on word boundaries")
 
 
 def test_chunker_sizes():
@@ -81,6 +101,7 @@ def test_store_empty():
 if __name__ == "__main__":
     test_chunker_no_text_lost()
     test_chunker_overlap()
+    test_chunker_word_boundaries()
     test_chunker_sizes()
     test_store_retrieval()
     test_store_empty()

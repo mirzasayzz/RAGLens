@@ -43,8 +43,8 @@ def get_job(job_id: str):
     return _jobs.get(job_id)
 
 
-def elapsed_ms(job: dict) -> int:
-    return int((time.time() - job["started_at"]) * 1000)
+def elapsed_ms(job: dict) -> float:
+    return round((time.time() - job["started_at"]) * 1000, 1)
 
 
 def add_event(job: dict, stage: str, stage_name: str, kind: str, detail: str, data: dict = None):
