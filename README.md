@@ -7,8 +7,8 @@ Upload your documents. Ask questions. Get answers that come from your files, wit
 1. **Upload.** You upload a PDF, TXT, MD, or DOCX file.
 2. **Extract text.** The app pulls the plain text out of the file.
 3. **Chunk.** The text is cut into small pieces, about 1000 characters each, with a 200 character overlap so no sentence is lost at a cut.
-4. **Embed.** Each chunk is turned into a vector, a list of numbers that captures which words it contains. This project uses TF-IDF, a simple counting method, so you can learn the idea for free. In a real product this one step is swapped for a real embedding model.
-5. **Retrieve.** Your question is turned into a vector the same way. The app scores every chunk by cosine similarity and picks the top 3 closest chunks.
+4. **Embed.** Each chunk is turned into a real 384-dim vector by fastembed with BAAI/bge-small-en-v1.5, a small ONNX model that runs locally with no API key. It understands meaning, not just shared words, so a generic question like "whats in this doc" scores above zero. If the model cannot load, the app falls back to TF-IDF and says so in `/api/health`.
+5. **Retrieve.** Your question is turned into a vector the same way. FAISS (IndexFlatIP, exact nearest neighbours) scores every chunk by cosine similarity and picks the top 3 closest chunks. The index is saved to disk under `backend/data/faiss/`, so a restart reloads it without re-embedding.
 6. **Generate.** The top chunks are pasted into the prompt, and the LLM answers using only that text. If the answer is not in your documents, it says so.
 
 That is all RAG is: search first, then let the LLM answer from what search found.
@@ -24,8 +24,11 @@ Backend (port 8000):
 ```bash
 cd backend
 pip install -r requirements.txt
+python download_model.py
 uvicorn app.main:app --reload --port 8000
 ```
+
+`download_model.py` fetches the embedding model (66 MB) into `backend/models/`, which is gitignored. If you skip it, the backend downloads the model from Hugging Face on first start instead.
 
 Frontend (port 5173):
 
@@ -35,7 +38,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 in your browser.
+Open http://localhost:5173 in your browser. The sample document loads itself on first start, so you can ask a question right away. `POST /api/documents/sample` reloads it any time.
 
 ## Environment variables
 
@@ -47,7 +50,7 @@ Backend reads `backend/.env`. Copy `backend/.env.example` to `backend/.env` and 
 
 ## Deploy
 
-- Backend: Render, free plan. The repo root has a `render.yaml` Blueprint for it: root `backend`, build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, Python 3.12. In the Render dashboard, create a new Blueprint from this repo and set `AGENTROUTER_API_KEY` as a secret env var (the other two env vars are already in `render.yaml`).
+- Backend: Render, free plan. The repo root has a `render.yaml` Blueprint for it: root `backend`, build `pip install -r requirements.txt` plus the model download, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, Python 3.12. In the Render dashboard, create a new Blueprint from this repo and set `AGENTROUTER_API_KEY` as a secret env var (the other two env vars are already in `render.yaml`). The free server wipes uploads on restart, so the bundled sample document auto-loads at startup and the app is never empty.
 - Frontend: Vercel. Set `VITE_API_URL` to your Render URL, for example `https://your-app.onrender.com`. If it is not set, the frontend uses `/api` with the Vite dev proxy on localhost.
 
 ## Test
@@ -57,7 +60,7 @@ cd backend
 python test_rag.py
 ```
 
-This tests the chunker (no text lost, overlap correct) and the store (retrieval finds the right chunk).
+This tests the chunker (no text lost, overlap correct) and the store (real embeddings retrieve the right chunk with a score above 0.5, a generic question scores above 0, and the FAISS index reloads from disk).
 
 ## Live feed and jobs
 
@@ -73,8 +76,8 @@ curl -X POST http://localhost:8000/api/chat -H "Content-Type: application/json" 
 curl "http://localhost:8000/api/jobs/<job_id>"
 ```
 
-The pipeline diagram, the flow lane, and the live feed all read from these job events. No stage shows running or done unless the backend reported it, and every number on screen comes from the job.
+The single flow timeline on the page reads from these job events. No step shows running or done unless the backend reported it, and every number on screen comes from the job.
 
 ## Try it
 
-Upload `sample-docs/rag-intro.txt`, then ask: "Why do we split text into chunks?" Then upload `sample-docs/tech-mahindra-interview-notes.txt` and ask: "What is the joining date?" Watch the pipeline light up stage by stage, the chunks and vectors appear in the flow view, and the answer type in live.
+The sample document is already loaded. Ask: "Why do we split text into chunks?" Then upload `sample-docs/tech-mahindra-interview-notes.txt` and ask: "What is the joining date?" Watch the one flow light up stage by stage, and the answer type in live with citation chips and real scores.
