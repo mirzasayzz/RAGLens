@@ -2,6 +2,8 @@ fastapi
 uvicorn
 python-multipart
 PyPDF2
+PyMuPDF
+Pillow
 python-docx
 scikit-learn
 httpx

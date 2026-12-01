@@ -44,11 +44,19 @@ def startup():
             extracted = extract_text(doc["name"], content)
         except Exception:
             continue
-        state.doc_chunks[doc["id"]] = chunk_text(
+        chunks = chunk_text(
             extracted["text"], doc["name"], doc.get("chunk_size", 1000), doc.get("overlap", 200)
         )
+        # Refresh the record from the fresh extraction: the new
+        # PyMuPDF path can read a few more chars than PyPDF2 did,
+        # so the stored counts would otherwise go stale.
+        doc["pages"] = extracted["pages"]
+        doc["chars"] = len(extracted["text"])
+        doc["chunk_count"] = len(chunks)
+        state.doc_chunks[doc["id"]] = chunks
     if state.doc_chunks:
         state.rebuild_store()
+        state.save_meta()
     elif state.store.load():
         # No saved files, but a saved FAISS index is on disk:
         # rebuild the document list from its chunks.

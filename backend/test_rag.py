@@ -133,6 +133,89 @@ def test_store_persists_to_disk():
     print(f"PASS store: FAISS index reloads from disk (dogs.txt, score {top[0]['score']:.3f})")
 
 
+def test_loader_pymupdf_resume():
+    """PyMuPDF must read the real resume at least as well as PyPDF2
+    did (3285 chars)."""
+    from app.rag.loader import extract_text
+
+    path = "/home/hatch/workspace/user/files/MD_Azharuddin_Resume.pdf"
+    if not os.path.exists(path):
+        print("SKIP loader resume: file not present on this machine")
+        return
+    with open(path, "rb") as f:
+        result = extract_text("MD_Azharuddin_Resume.pdf", f.read())
+    assert result["extractor"] == "PyMuPDF", f"expected PyMuPDF, got {result['extractor']}"
+    assert len(result["text"]) >= 3285, f"expected at least 3285 chars, got {len(result['text'])}"
+    print(f"PASS loader: PyMuPDF read the resume, {len(result['text'])} chars")
+
+
+def _make_image_only_pdf(path: str):
+    """Render a paragraph into a picture and embed only the picture
+    in a PDF, so PyPDF2 and PyMuPDF both find zero text in it."""
+    import io
+
+    import fitz
+    from PIL import Image, ImageDraw, ImageFont
+
+    para = (
+        "Retrieval Augmented Generation lets a language model answer from your own documents. "
+        "First the document is split into small chunks. Each chunk is turned into a vector, "
+        "a list of numbers that captures what the chunk is about. When you ask a question, "
+        "the question is turned into a vector the same way, and the closest chunks are picked. "
+        "Those chunks are pasted into the prompt, so the answer comes from your files."
+    )
+    img = Image.new("RGB", (1240, 900), "white")
+    draw = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 28)
+    except Exception:
+        font = ImageFont.load_default()
+    words = para.split()
+    lines, line = [], ""
+    for w in words:
+        test = (line + " " + w).strip()
+        if draw.textlength(test, font=font) < 1100:
+            line = test
+        else:
+            lines.append(line)
+            line = w
+    lines.append(line)
+    y = 80
+    for ln in lines:
+        draw.text((70, y), ln, fill="black", font=font)
+        y += 48
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    doc = fitz.open()
+    page = doc.new_page(width=1240, height=900)
+    page.insert_image(fitz.Rect(0, 0, 1240, 900), stream=buf.getvalue())
+    doc.save(path)
+    return para
+
+
+def test_loader_ocr_image_pdf():
+    """An image-only PDF must come back through the OCR fallback,
+    not as zero chars. Needs network access to the OCR.space API."""
+    import io
+
+    from app.rag.loader import extract_text
+    from PyPDF2 import PdfReader
+
+    path = "/tmp/test_image_only.pdf"
+    _make_image_only_pdf(path)
+    with open(path, "rb") as f:
+        content = f.read()
+    reader = PdfReader(io.BytesIO(content))
+    plain = "\n".join((p.extract_text() or "") for p in reader.pages)
+    assert len(plain.strip()) == 0, "synthetic PDF should have no extractable text"
+    result = extract_text("image_only.pdf", content)
+    assert result["extractor"] == "OCR", f"expected OCR fallback, got {result['extractor']}"
+    assert len(result["text"]) > 200, f"OCR found too little text: {len(result['text'])} chars"
+    for word in ("Retrieval", "chunks", "vector", "question", "prompt"):
+        assert word.lower() in result["text"].lower(), f"OCR text is missing {word}"
+    print(f"PASS loader: OCR read the image-only PDF, {len(result['text'])} chars")
+
+
 if __name__ == "__main__":
     test_chunker_no_text_lost()
     test_chunker_overlap()
@@ -143,4 +226,6 @@ if __name__ == "__main__":
     test_store_generic_question()
     test_store_empty()
     test_store_persists_to_disk()
+    test_loader_pymupdf_resume()
+    test_loader_ocr_image_pdf()
     print("ALL TESTS PASSED")
