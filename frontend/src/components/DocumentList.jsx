@@ -1,4 +1,4 @@
-export default function DocumentList({ docs, onDelete }) {
+export default function DocumentList({ docs, onDelete, onReindex }) {
   if (docs.length === 0) return null
   return (
     <div className="bg-white border border-gray-200 rounded-xl shadow-sm px-4 py-3">
@@ -10,6 +10,14 @@ export default function DocumentList({ docs, onDelete }) {
               <span className="text-xs text-gray-400 tabular-nums">
                 {doc.chunk_count} chunk{doc.chunk_count === 1 ? '' : 's'}
               </span>
+              {doc.chunk_count === 0 && (
+                <button
+                  onClick={() => onReindex(doc.id)}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Retry
+                </button>
+              )}
               <button
                 onClick={() => onDelete(doc.id)}
                 aria-label={`Delete ${doc.name}`}

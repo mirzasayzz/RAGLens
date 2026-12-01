@@ -9,6 +9,7 @@ import {
   getJob,
   listDocuments,
   loadSampleJob,
+  reindexDocument,
   uploadDocumentJob,
 } from './lib/api.js'
 
@@ -30,7 +31,9 @@ function detailFor(stage, data) {
     case 'upload':
       return data.bytes != null ? `${data.bytes} bytes` : ''
     case 'extract':
-      return data.pages != null ? `${data.pages} pages · ${data.chars} chars` : ''
+      return data.pages != null
+        ? `${data.pages} pages · ${data.chars} chars${data.extractor ? ` · ${data.extractor}` : ''}`
+        : ''
     case 'chunk':
       return data.chunks != null ? `${data.chunks} chunks` : ''
     case 'embed':
@@ -203,6 +206,23 @@ export default function App() {
     }
   }
 
+  async function handleReindex(docId) {
+    setError('')
+    setJob(null)
+    try {
+      const { job_id } = await reindexDocument(docId)
+      await pollJob(job_id, async (done) => {
+        if (done.status === 'error') {
+          setError(done.error || 'Could not read this file')
+          return
+        }
+        await refreshDocs()
+      })
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
   async function handleAsk(question) {
     setError('')
     setAsking(true)
@@ -271,7 +291,7 @@ export default function App() {
 
       <UploadZone onUpload={handleUpload} uploading={uploading} />
       <div className="mt-3">
-        <DocumentList docs={docs} onDelete={handleDelete} />
+        <DocumentList docs={docs} onDelete={handleDelete} onReindex={handleReindex} />
       </div>
 
       {docs.length === 0 && !uploading && (

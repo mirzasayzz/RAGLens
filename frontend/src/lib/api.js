@@ -44,6 +44,11 @@ export async function deleteDocument(id) {
   return handle(await fetch(`${BASE}/api/documents/${id}`, { method: 'DELETE' }))
 }
 
+export async function reindexDocument(id) {
+  const res = await fetch(`${BASE}/api/documents/${id}/reindex`, { method: 'POST' })
+  return handle(res)
+}
+
 export async function getHealth() {
   return handle(await fetch(`${BASE}/api/health`))
 }
